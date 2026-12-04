@@ -686,7 +686,8 @@
             "N": "N",
             "BETA": "BETA",
             "SE": "SE",
-            "P": "P"
+            "P": "P",
+            "INFO": "INFO"
         }
     },
     "template": {
@@ -731,6 +732,7 @@
                 "HETDF",
                 "LHETP",
                 "Z",
+                "INFO",
                 "CIS_TRANS",
                 "PMID",
                 "COHORT",
@@ -781,6 +783,7 @@
             "HETDF": "HETDF",
             "LHETP": "LHETP",
             "Z": "Z",
+            "INFO": "INFO",
             "POS37": "POS37",
             "SEQID": "SEQID",
             "OLINKID": "OLINKID",
