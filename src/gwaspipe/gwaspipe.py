@@ -456,6 +456,7 @@ class SumstatsManager:
             "ldsc",
             "fuma",
             "pickle",
+            "metal",
             "metal_het",
             "auto",
         ],
