@@ -80,10 +80,12 @@
             "Allele1": "EA",
             "Allele2": "NEA",
             "Freq1": "EAF",
+            "FreqSE": "SEF",
             "Effect": "BETA",
             "StdErr": "SE",
             "P-value": "P",
-            "Direction": "DIRECTION"
+            "Direction": "DIRECTION",
+            "TotalSampleSize": "N"
         }
     },
     "metal_het": {
