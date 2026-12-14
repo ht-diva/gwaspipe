@@ -273,9 +273,16 @@ def _write_run_provenance(output_path, mysumstats, source_path=None, steps=None)
 
 class SumstatsManager:
     def _make_gwaslab_snpid(self):
-        """Return SNPID in GWASLab format (CHR:POS:EA:NEA)"""
+        """Return SNPID in GWASLab format: CHR:POS:EA:NEA."""
         df = self.mysumstats.data
-        return df[["CHR", "POS", "EA", "NEA"]].astype(str).agg(":".join, axis=1)
+        required = ["CHR", "POS", "EA", "NEA"]
+        missing = [column for column in required if column not in df.columns]
+        if missing:
+            raise ValueError(
+                "Cannot construct GWASLab SNPID; missing columns: "
+                f"{missing}. Run basic_check/fixchrpos first."
+            )
+        return (df["CHR"].astype("string") + ":" + df["POS"].astype("string") + ":" + df["EA"].astype("string") + ":" + df["NEA"].astype("string"))
 
     def __init__(self, input_path, input_format, input_separator, input_study, formatbook_path, pid, bcfliftover):
         if formatbook_path.exists():
@@ -296,7 +303,9 @@ class SumstatsManager:
             if "EA" not in self.mysumstats.data.columns:
                 self.mysumstats.data["EA"] = self.mysumstats.data["SNPID"].str.split("_", expand=True)[3]
         if pid:
-            self.mysumstats.data["PREVIOUS_ID_GWASLAB"] = self._make_gwaslab_snpid()
+            required = {"CHR", "POS", "EA", "NEA"}
+            if required.issubset(self.mysumstats.data.columns):
+                self.mysumstats.data["PREVIOUS_ID_GWASLAB"] = self._make_gwaslab_snpid()
             if "rsID" in self.mysumstats.data.columns:
                 self.mysumstats.data["PREVIOUS_rsID"] = self.mysumstats.data["rsID"].astype("string")
             if "SNPID" in self.mysumstats.data.columns:
@@ -602,6 +611,8 @@ def main(
                 _write_run_provenance(output_path, sm.mysumstats, input_file_path)
             elif step == "basic_check":
                 sm.mysumstats.basic_check(**gl_params)
+                if pid and "PREVIOUS_ID_GWASLAB" not in sm.mysumstats.data.columns:
+                    sm.mysumstats.data["PREVIOUS_ID_GWASLAB"] = sm._make_gwaslab_snpid()
                 if qc_log_start is not None:
                     qc_exclusion_counts = _basic_check_exclusion_counts(sm.mysumstats.log.log_text[qc_log_start:])
                 if not if_eaf_float_format and "EAF" in sm.mysumstats.data.columns:
