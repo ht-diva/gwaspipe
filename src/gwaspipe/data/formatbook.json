@@ -238,10 +238,13 @@
         },
         "format_dict": {
             "SNP": "rsID",
+            "GENE": "GENEID",
             "CHR": "CHR",
             "BP": "POS",
             "A2": "NEA",
             "A1": "EA",
+            "TEST": "TEST",
+            "MAF": "MAF",
             "BETA": "BETA",
             "OR": "OR",
             "SE": "SE",
