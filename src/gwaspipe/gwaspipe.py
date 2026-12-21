@@ -370,6 +370,29 @@ class SumstatsManager:
         else:
             return False
 
+    def run_liftover(self, gl_params, workspace_path, input_file_stem):
+        """Run liftover and save unmapped variants."""
+        row_id = "_ROW_ID"
+        number_of_rows = len(self.mysumstats.data)
+
+        with pd.option_context("mode.copy_on_write", True):
+            self.mysumstats.data[row_id] = np.arange(number_of_rows, dtype=np.int64)
+            before_liftover = self.mysumstats.data.copy(deep=False)
+            liftover_params = {**gl_params, "remove": True}
+            self.mysumstats.liftover(**liftover_params)
+
+            self.mysumstats.log.write("Start to process unmapped variants...")
+            mapped_row_ids = self.mysumstats.data[row_id].to_numpy(dtype=np.int64, copy=False)
+            mapped_mask = np.zeros(number_of_rows, dtype=bool)
+            mapped_mask[mapped_row_ids] = True
+            unmapped = before_liftover.iloc[np.flatnonzero(~mapped_mask)].copy()
+            self.mysumstats.data.drop(columns=row_id, inplace=True)
+            unmapped.drop(columns=row_id, inplace=True)
+            output_path = Path(workspace_path, f"{input_file_stem}.unmapped_variants.tsv.gz")
+            self.mysumstats.log.write(f" -Saving {len(unmapped)} unmapped variants to: {output_path}")
+            unmapped.to_csv(output_path, sep="\t", index=False, compression="gzip")
+            self.mysumstats.log.write("Unmapped variants saved successfully!")
+
     def float_dict_custom(self, gp):
         """Preserve the number of decimals from the input data (statistics)"""
         float_dict = {}
@@ -630,27 +653,7 @@ def main(
                 sm.mysumstats.harmonize(**gl_params)
             elif step == "liftover":
                 input_audit = _require_validated_assembly(sm.mysumstats)
-
-                row_id = "_ROW_ID"
-                data = sm.mysumstats.data
-                data[row_id] = range(len(data))
-                before_liftover = data.copy()
-                liftover_params = {**gl_params, "remove": True}  # forced removal of unmapped variants
-                sm.mysumstats.liftover(**liftover_params)
-
-                sm.mysumstats.log.write("Start to process unmapped variants...")
-                mapped_ids = set(sm.mysumstats.data[row_id])
-                unmapped = before_liftover.loc[~before_liftover[row_id].isin(mapped_ids)].copy()
-                sm.mysumstats.data.drop(columns=row_id, inplace=True)
-                unmapped.drop(columns=row_id, inplace=True)
-                output_path = str(Path(workspace_path, ".".join([input_file_stem, "unmapped_variants.tsv.gz"])))
-                sm.mysumstats.log.write(f" -Saving {len(unmapped)} unmapped variants to: {output_path}")
-                unmapped.to_csv(output_path, sep="\t", index=False, compression="gzip")
-                sm.mysumstats.log.write("Unmapped variants saved successfully!")
-
-                sm.mysumstats.log.write("Start to fix SNPID from lifted coordinates...")
-                sm.mysumstats.fix_id(fixid=True, forcefixid=True, overwrite=False)
-
+                sm.run_liftover(gl_params, workspace_path, input_file_stem)
                 if "to_build" not in gl_params:
                     raise AssemblyValidationError("liftover requires gl_params.to_build for post-liftover validation")
                 output_audit = validate_declared_assembly(
