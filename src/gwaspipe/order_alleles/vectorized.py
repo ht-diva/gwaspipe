@@ -15,7 +15,7 @@ from .constants import TRANSLATE_TABLE_ORDER
 from .sorting import custom_alleles_sort
 
 
-def _orderalleles_status_vec(sumstats, nea="NEA", ea="EA", status="STATUS", verbose=True, log=Log()):
+def _orderalleles_status_vec(sumstats, nea="NEA", ea="EA", status="STATUS", verbose=True, log=None):
     """
     Vectorized status ordering for fast processing of large datasets.
 
@@ -39,17 +39,35 @@ def _orderalleles_status_vec(sumstats, nea="NEA", ea="EA", status="STATUS", verb
     pd.DataFrame
         Updated dataframe with reordered status codes
     """
+    if log is None:
+        log = Log()
+
     if sumstats.empty:
         return sumstats
 
     # Translate the strings to integer numpy arrays in a very fast way
     _ea = sumstats[ea]
     max_len_ea = _ea.str.len().max()
-    _ea = _ea.str.translate(TRANSLATE_TABLE_ORDER).to_numpy().astype(f"<U{max_len_ea}")
-    _ea = _ea.view("<u4").reshape(-1, max_len_ea).astype(np.uint8)
-
     _nea = sumstats[nea]
     max_len_nea = _nea.str.len().max()
+
+    # Avoid maximum-length-padded arrays for long alleles
+    if max(max_len_ea, max_len_nea) > 4:
+        should_swap = np.fromiter(
+            (len(nea_value) > len(ea_value) or
+            (len(nea_value) == len(ea_value) and nea_value.translate(TRANSLATE_TABLE_ORDER) < ea_value.translate(TRANSLATE_TABLE_ORDER))
+            for ea_value, nea_value in zip(_ea, _nea)), dtype=bool, count=len(sumstats)
+        )
+        log.write(
+            f"  -For Flipped match ({should_swap.sum()} matches): convert STATUS xxxxx[0123456789]x to xxxxx3x...",
+            verbose=verbose,
+        )
+        sumstats.loc[should_swap, status] = vchange_status(sumstats.loc[should_swap, status], 6, "0123456789", "3" * 10)
+
+        return sumstats
+
+    _ea = _ea.str.translate(TRANSLATE_TABLE_ORDER).to_numpy().astype(f"<U{max_len_ea}")
+    _ea = _ea.view("<u4").reshape(-1, max_len_ea).astype(np.uint8)
     _nea = _nea.str.translate(TRANSLATE_TABLE_ORDER).to_numpy().astype(f"<U{max_len_nea}")
     _nea = _nea.view("<u4").reshape(-1, max_len_nea).astype(np.uint8)
 
@@ -124,12 +142,13 @@ def vectorizedorderalleles_status(sumstats, nea="NEA", ea="EA", status="STATUS",
     condition = (sumstats[nea].str.len() <= max_len) & (sumstats[ea].str.len() <= max_len)
 
     log.write(f" -Changing status for records with ( len(NEA) <= {max_len} and len(EA) <= {max_len} )", verbose=verbose)
-    sumstats_cond = sumstats[condition]
+    sumstats_cond = sumstats.loc[condition, [nea, ea, status]]
     out = _orderalleles_status_vec(sumstats_cond, nea=nea, ea=ea, status=status, verbose=verbose, log=log)
     sumstats.loc[condition, status] = out[status]
+    sumstats_cond = out = None
 
     log.write(f" -Changing status for records with ( len(NEA) > {max_len} or len(EA) > {max_len} )", verbose=verbose)
-    sumstats_not_cond = sumstats[~condition]
+    sumstats_not_cond = sumstats.loc[~condition, [nea, ea, status]]
     out = _orderalleles_status_vec(sumstats_not_cond, nea=nea, ea=ea, status=status, verbose=verbose, log=log)
     sumstats.loc[~condition, status] = out[status]
 
